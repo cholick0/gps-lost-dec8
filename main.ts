@@ -34,6 +34,21 @@ function validateGate(text: string): void {
   if (roundTrip !== text) {
     fail("entry is not clean UTF-8 text");
   }
+  // The entry must be one spoken line: no line breaks, no control
+  // characters, and no leading/trailing white space that could shift how
+  // the judge reads it.
+  if (/[\r\n]/.test(text)) {
+    fail("entry contains a line break; it must be a single line");
+  }
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code < 0x20 || code === 0x7f) {
+      fail(`entry contains control character U+${code.toString(16)}`);
+    }
+  }
+  if (text !== text.trim()) {
+    fail("entry has leading or trailing white space");
+  }
 }
 
 function main(): void {
@@ -52,6 +67,15 @@ function main(): void {
   const readBack = readFileSync(outPath);
   if (!readBack.equals(bytes)) {
     fail("read-back of entry.txt is not byte-identical to the entry");
+  }
+  // Also verify at the text level: the file must decode as UTF-8 to
+  // exactly the entry string, with no BOM and no trailing newline added.
+  const decoded = readBack.toString("utf8");
+  if (decoded !== ENTRY) {
+    fail("entry.txt does not decode to exactly the entry text");
+  }
+  if (readBack.length >= 3 && readBack[0] === 0xef && readBack[1] === 0xbb && readBack[2] === 0xbf) {
+    fail("entry.txt starts with a UTF-8 BOM");
   }
 
   const charCount = [...ENTRY].length;
